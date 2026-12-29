@@ -1,0 +1,26 @@
+# EloadoaQuests 0.1.0. Stop the server before changing this file.
+# Use exact Paper survival world names. Never include the network hub.
+survival-worlds: [world, world_nether, world_the_end]
+# Daily and weekly periods reset at Eastern midnight (weekly on Monday).
+# Each player's targets and points are snapshotted for the current period.
+# Subsequent config changes apply to that player's next period.
+# A target of 0 disables that objective in new periods.
+# Quest points are cosmetic, NOT money, network XP, guild XP or items.
+daily:
+  reward-points: 5
+  active-minutes: 20
+  biomes: 3
+  fish: 4
+  hostile-mobs: 8
+  foreman: 32
+weekly:
+  reward-points: 20
+  active-minutes: 120
+  biomes: 10
+  fish: 20
+  hostile-mobs: 40
+  foreman: 256
+integrations:
+  # Reads the existing v2 /donate total, never changes Skript or donations.
+  foreman: true
+  placeholderapi: true

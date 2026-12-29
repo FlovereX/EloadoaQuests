@@ -1,0 +1,20 @@
+name: EloadoaQuests
+version: 0.1.0
+main: dev.eloadoa.quests.EloadoaQuests
+api-version: '1.21.11'
+description: Daily and weekly survival quests and cosmetic milestones.
+author: Eloadoa Network
+softdepend: [Skript, PlaceholderAPI, EloadoaCore, EloadoaGuilds]
+commands:
+  quests:
+    description: Open your quest journal.
+    usage: /quests [daily|weekly|lifetime|help]
+    aliases: [equests]
+    permission: eloadoa.quests.use
+permissions:
+  eloadoa.quests.use:
+    description: Open your quest journal.
+    default: true
+  eloadoa.quests.earn:
+    description: Earn personal quest progress in configured survival worlds.
+    default: true
