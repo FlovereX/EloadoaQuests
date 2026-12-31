@@ -11,7 +11,7 @@ final class QuestPlaceholders extends PlaceholderExpansion {
     static Runnable install(QuestLedger ledger){QuestPlaceholders x=new QuestPlaceholders(ledger);return x.register()?()->x.unregister():null;}
     @Override public String getIdentifier(){return "eloadoaquests";}
     @Override public String getAuthor(){return "Eloadoa Network";}
-    @Override public String getVersion(){return "0.1.0";}
+    @Override public String getVersion(){return "0.2.0";}
     @Override public boolean persist(){return true;}
     @Override public String onRequest(OfflinePlayer player,String params){
         String key=params.toLowerCase(Locale.ROOT);

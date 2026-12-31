@@ -59,7 +59,7 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
         }
         for(Player player:Bukkit.getOnlinePlayers())if(player.hasPermission(USE))ensure(player);
         Bukkit.getScheduler().runTaskTimer(this,this::sample,20L,20L);
-        getLogger().info("EloadoaQuests 0.1.0 enabled; Foreman donations "+(foremanEnabled?"accepted":"disabled")+". Rewards are cosmetic only.");
+        getLogger().info("EloadoaQuests 0.2.0 enabled; Foreman donations "+(foremanEnabled?"accepted":"disabled")+". Rewards are cosmetic only.");
     }
     private Rules rules(String key){
         ConfigurationSection section=getConfig().getConfigurationSection(key);
