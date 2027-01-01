@@ -19,9 +19,14 @@ final class QuestStore implements QuestLedger.Storage {
             Properties props=new Properties();
             try(InputStream in=Files.newInputStream(file)){props.load(new BoundedInputStream(in,65536));}
             if(!"1".equals(props.getProperty("schema")) || !id.toString().equals(props.getProperty("uuid"))) throw new IllegalArgumentException("Wrong schema or player");
-            return new QuestState(readPeriod(props,"daily"),readPeriod(props,"weekly"),number(props,"points"),number(props,"dailyTotal"),number(props,"weeklyTotal"));
+            return new QuestState(readPeriod(props,"daily"),readPeriod(props,"weekly"),number(props,"points"),number(props,"dailyTotal"),number(props,"weeklyTotal"),donated(props));
         } catch(NoSuchFileException ex){return null;}
         catch(IllegalArgumentException|java.time.DateTimeException ex){throw new IOException("Invalid quest data; restore a valid backup",ex);}
+    }
+    /** Absent in data saved by 0.1.0, which also ignores it after a rollback. */
+    private static List<UUID> donated(Properties p){
+        String ids=p.getProperty("donations.recent","");
+        return ids.isEmpty()?List.of():Arrays.stream(ids.split(",",-1)).map(UUID::fromString).toList();
     }
     private static Period readPeriod(Properties p,String prefix) {
         LocalDate date=LocalDate.parse(required(p,prefix+".start"));
@@ -48,6 +53,7 @@ final class QuestStore implements QuestLedger.Storage {
     public void save(UUID id,QuestState state)throws IOException{
         Properties p=new Properties();p.setProperty("schema","1");p.setProperty("uuid",id.toString());
         p.setProperty("points",Long.toString(state.points));p.setProperty("dailyTotal",Long.toString(state.dailyTotal));p.setProperty("weeklyTotal",Long.toString(state.weeklyTotal));
+        p.setProperty("donations.recent",String.join(",",state.donated.stream().map(UUID::toString).toList()));
         putPeriod(p,"daily",state.daily);putPeriod(p,"weekly",state.weekly);
         Files.createDirectories(folder);Path temp=Files.createTempFile(folder,id+"-", ".tmp");
         try{

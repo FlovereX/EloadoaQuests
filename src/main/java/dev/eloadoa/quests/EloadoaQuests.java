@@ -27,10 +27,9 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
     private Set<String> worlds;
     private QuestLedger ledger;
     private QuestMenu menu;
-    private ForemanHook foreman;
+    private boolean foremanEnabled;
     private Runnable unregisterPapi;
     private final ActivityTracker activity=new ActivityTracker();
-    private final DonationTracker donations=new DonationTracker();
     private final Set<UUID> blocked=new HashSet<>();
     private final Map<UUID,Long> lastFish=new HashMap<>(),lastMob=new HashMap<>(),nextSample=new HashMap<>();
     private static final Set<Material> FISH=Set.of(Material.COD,Material.SALMON,Material.PUFFERFISH,Material.TROPICAL_FISH);
@@ -48,10 +47,9 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
         }
         if(worlds.stream().anyMatch(n->n.equalsIgnoreCase("hub")||n.equalsIgnoreCase("lobby")))
             getLogger().warning("Configured survival worlds include a hub/lobby name. Check the world allowlist before launch.");
-        if(getConfig().getBoolean("integrations.foreman",true)){
-            Plugin skript=getServer().getPluginManager().getPlugin("Skript");
-            if(skript!=null&&skript.isEnabled())try{foreman=new ForemanHook(skript);}catch(ReflectiveOperationException|RuntimeException|LinkageError ex){disableForeman(ex);}
-        }
+        foremanEnabled=getConfig().getBoolean("integrations.foreman",true);
+        var reports=Objects.requireNonNull(getCommand("questdonation"));
+        reports.setExecutor(this::donationReport);reports.setTabCompleter((sender,command,label,args)->List.of());
         menu=new QuestMenu(this);
         var cmd=Objects.requireNonNull(getCommand("quests"));
         cmd.setExecutor(this);cmd.setTabCompleter(this);
@@ -61,7 +59,7 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
         }
         for(Player player:Bukkit.getOnlinePlayers())if(player.hasPermission(USE))ensure(player);
         Bukkit.getScheduler().runTaskTimer(this,this::sample,20L,20L);
-        getLogger().info("EloadoaQuests 0.1.0 enabled; Foreman hook "+(foreman!=null?"available":"unavailable")+". Rewards are cosmetic only.");
+        getLogger().info("EloadoaQuests 0.1.0 enabled; Foreman donations "+(foremanEnabled?"accepted":"disabled")+". Rewards are cosmetic only.");
     }
     private Rules rules(String key){
         ConfigurationSection section=getConfig().getConfigurationSection(key);
@@ -76,16 +74,12 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
         return i;
     }
     boolean enabled(String name){return getServer().getPluginManager().isPluginEnabled(name);}
-    boolean foremanAvailable(){
-        if(foreman==null||!enabled("Skript"))return false;
-        try{return foreman.active();}
-        catch(ReflectiveOperationException|RuntimeException|LinkageError ex){disableForeman(ex);return false;}
-    }
+    boolean foremanAvailable(){return foremanEnabled&&enabled("Skript");}
     boolean eligible(Player p){
         return QuestPolicy.eligible(p.isOnline(),p.isDead(),p.isFlying(),p.getGameMode()==GameMode.SURVIVAL,worlds.contains(p.getWorld().getName()),p.hasPermission(USE),p.hasPermission(EARN));
     }
     private static long clock(){return System.nanoTime()/1000000L;}
-    private void fail(Player p,Exception ex){
+    private void fail(Player p,Throwable ex){
         UUID id=p.getUniqueId();
         if(blocked.add(id)){
             getLogger().log(Level.WARNING,"Quest progress paused for "+id+". Inspect the data file and storage before restarting or reconnecting.",ex);
@@ -104,6 +98,9 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
         QuestState.Update update;
         try{update=ledger.credit(p.getUniqueId(),day,counts,biome);}
         catch(IOException|RuntimeException ex){fail(p,ex);return;}
+        publish(p,prior,update);
+    }
+    private void publish(Player p,QuestState prior,QuestState.Update update){
         // Only publish after successful durable commit. UI trouble must not roll back or pause a committed reward.
         try{
             for(Completion completion:update.completions()){
@@ -174,25 +171,34 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
                 ||!e.getEntity().getWorld().equals(killer.getWorld())||!eligible(killer))return;
         if(throttle(lastMob,killer.getUniqueId(),clock(),2000)){mark(killer);credit(killer,Map.of(Objective.HOSTILE,1L),null,today());}
     }
-    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
-    public void donation(PlayerCommandPreprocessEvent e){
-        Player p=e.getPlayer();UUID id=p.getUniqueId();
-        if(!foremanAvailable()||!eligible(p)||blocked.contains(id)||!e.getMessage().strip().equalsIgnoreCase("/donate"))return;
+    /**
+     * The Foreman script reports each donation here after taking the items and updating its own totals.
+     * Only the server console itself may report: permissions, operator status, RCON and command blocks do not count.
+     * Nothing may be thrown back into the script.
+     */
+    private boolean donationReport(CommandSender sender,Command command,String label,String[] args){
+        if(sender!=Bukkit.getConsoleSender()){
+            sender.sendMessage("Only the Foreman script can report donations.");
+            getLogger().warning("Refused a donation report from "+sender.getName()+".");return true;
+        }
+        if(!foremanEnabled)return true;
+        DonationReport report;
+        try{report=DonationReport.parse(args);}
+        catch(IllegalArgumentException ex){getLogger().warning("Ignored an invalid donation report: "+ex.getMessage());return true;}
+        Player p=Bukkit.getPlayer(report.player());
+        if(p==null||!eligible(p)||blocked.contains(report.player()))return true;
         try{
-            var pending=donations.begin(id,p.getWorld().getUID(),today(),foreman.total(id));
-            if(pending==null)return;
-            Bukkit.getScheduler().runTask(this,()->{
-                if(!donations.current(id,pending))return;
-                try{
-                    if(!foremanAvailable()||!eligible(p)){donations.reset(id);return;}
-                    LocalDate day=today();long amount=donations.finish(id,pending,p.getWorld().getUID(),day,foreman.total(id));
-                    if(amount>0)credit(p,Map.of(Objective.FOREMAN,amount),null,day);
-                }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){disableForeman(ex);}
-            });
-        }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){disableForeman(ex);}
+            QuestState prior=ledger.cached(report.player());
+            var update=ledger.donate(report.player(),today(),report.amount(),report.id());
+            if(update.isPresent())publish(p,prior,update.get());
+            else getLogger().warning("Ignored a repeated donation report "+report.id()+".");
+        }catch(IOException|RuntimeException|LinkageError ex){
+            getLogger().severe("Donation "+report.id()+" of "+report.amount()+" got no quest progress. It will not be retried.");
+            fail(p,ex);
+        }
+        return true;
     }
-    private void disableForeman(Throwable ex){foreman=null;donations.clear();getLogger().log(Level.WARNING,"Foreman read-only quest integration disabled. Other quests continue.",ex);}
-    private void reset(UUID id){activity.reset(id);donations.reset(id);nextSample.remove(id);}
+    private void reset(UUID id){activity.reset(id);nextSample.remove(id);}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void teleport(PlayerTeleportEvent e){reset(e.getPlayer().getUniqueId());}
     @EventHandler public void worldChange(PlayerChangedWorldEvent e){reset(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void modeChange(PlayerGameModeChangeEvent e){reset(e.getPlayer().getUniqueId());}
@@ -222,6 +228,6 @@ public final class EloadoaQuests extends JavaPlugin implements Listener,CommandE
     @Override public void onDisable(){
         if(menu!=null){for(Player p:Bukkit.getOnlinePlayers())if(menu.isOpen(p))p.closeInventory();}
         if(unregisterPapi!=null)try{unregisterPapi.run();}catch(RuntimeException|LinkageError ignored){}
-        activity.clear();donations.clear();blocked.clear();lastFish.clear();lastMob.clear();nextSample.clear();if(ledger!=null)ledger.clear();
+        activity.clear();blocked.clear();lastFish.clear();lastMob.clear();nextSample.clear();if(ledger!=null)ledger.clear();
     }
 }

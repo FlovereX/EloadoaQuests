@@ -67,10 +67,16 @@ final class QuestState {
     }
     final Period daily,weekly;
     final long points, dailyTotal, weeklyTotal;
+    /** Newest donation IDs already counted for this player, oldest first. The Foreman script never resends an old one. */
+    final List<UUID> donated;
+    static final int REMEMBERED=100;
     QuestState(Period daily,Period weekly,long points,long dailyTotal,long weeklyTotal) {
+        this(daily,weekly,points,dailyTotal,weeklyTotal,List.of());
+    }
+    QuestState(Period daily,Period weekly,long points,long dailyTotal,long weeklyTotal,List<UUID> donated) {
         if(!weekly.start().equals(weekStart(daily.start())) || points<0 || dailyTotal<daily.completed() || weeklyTotal<weekly.completed()
                 || points<dailyTotal || points-dailyTotal<weeklyTotal) throw new IllegalArgumentException("Invalid quest totals or dates");
-        this.daily=daily;this.weekly=weekly;this.points=points;this.dailyTotal=dailyTotal;this.weeklyTotal=weeklyTotal;
+        this.daily=daily;this.weekly=weekly;this.points=points;this.dailyTotal=dailyTotal;this.weeklyTotal=weeklyTotal;this.donated=List.copyOf(donated);
     }
     static LocalDate weekStart(LocalDate date){return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));}
     static LocalDate today(){return LocalDate.now(ZONE);}
@@ -83,7 +89,7 @@ final class QuestState {
         if(future(date)) return this;
         Period nextDaily=date.equals(daily.start())?daily:Period.empty(date,d);
         Period nextWeekly=weekStart(date).equals(weekly.start())?weekly:Period.empty(weekStart(date),w);
-        return nextDaily==daily&&nextWeekly==weekly?this:new QuestState(nextDaily,nextWeekly,points,dailyTotal,weeklyTotal);
+        return nextDaily==daily&&nextWeekly==weekly?this:new QuestState(nextDaily,nextWeekly,points,dailyTotal,weeklyTotal,donated);
     }
     record Completion(boolean weekly,Objective objective,int points) {}
     record Update(QuestState state,List<Completion> completions) {}
@@ -97,7 +103,16 @@ final class QuestState {
             if(nd.complete(o)&&!base.daily.complete(o)){dc=Math.addExact(dc,1);newPoints=Math.addExact(newPoints,nd.rules().reward());done.add(new Completion(false,o,nd.rules().reward()));}
             if(nw.complete(o)&&!base.weekly.complete(o)){wc=Math.addExact(wc,1);newPoints=Math.addExact(newPoints,nw.rules().reward());done.add(new Completion(true,o,nw.rules().reward()));}
         }
-        return new Update(new QuestState(nd,nw,newPoints,dc,wc),List.copyOf(done));
+        return new Update(new QuestState(nd,nw,newPoints,dc,wc,donated),List.copyOf(done));
+    }
+    /** Empty if this donation was counted before. The ID is kept even when both quests are already finished. */
+    Optional<Update> donate(LocalDate date,Rules d,Rules w,int amount,UUID donation){
+        if(donated.contains(donation))return Optional.empty();
+        if(future(date))return Optional.of(new Update(this,List.of()));
+        Update u=credit(date,d,w,Map.of(Objective.FOREMAN,(long)amount),null);QuestState s=u.state();
+        List<UUID> ids=new ArrayList<>(donated);ids.add(donation);
+        while(ids.size()>REMEMBERED)ids.removeFirst();
+        return Optional.of(new Update(new QuestState(s.daily,s.weekly,s.points,s.dailyTotal,s.weeklyTotal,ids),u.completions()));
     }
     enum Badge {
         NEWCOMER(0,"Newcomer"), PATHFINDER(50,"Pathfinder"), ADVENTURER(150,"Adventurer"),

@@ -21,6 +21,6 @@ weekly:
   hostile-mobs: 40
   foreman: 256
 integrations:
-  # Reads the existing v2 /donate total, never changes Skript or donations.
+  # Quest progress for donations reported by the Eloadoa Foreman script (console only).
   foreman: true
   placeholderapi: true

@@ -30,6 +30,13 @@ final class QuestLedger {
         if(result.state()!=prior)storage.save(id,result.state());
         cache.put(id,result.state());return result;
     }
+    /** Progress and donation ID are one file replacement: a crash keeps both or neither. Failed saves are not retried. */
+    Optional<Update> donate(UUID id,LocalDate date,int amount,UUID donation)throws IOException{
+        QuestState prior=read(id),base=prior==null?QuestState.empty(date,dailyRules,weeklyRules):prior;
+        Optional<Update> result=base.donate(date,dailyRules,weeklyRules,amount,donation);
+        if(result.isPresent()){storage.save(id,result.get().state());cache.put(id,result.get().state());}
+        return result;
+    }
     QuestState cached(UUID id){return cache.get(id);}
     void evict(UUID id){cache.remove(id);}
     void clear(){cache.clear();}

@@ -11,7 +11,15 @@ commands:
     usage: /quests [daily|weekly|lifetime|help]
     aliases: [equests]
     permission: eloadoa.quests.use
+  questdonation:
+    description: Console only. Receives accepted donations from the Foreman script.
+    usage: /questdonation <player uuid> <amount> <donation uuid>
+    permission: eloadoa.quests.donation-report
 permissions:
+  eloadoa.quests.donation-report:
+    # Must stay "op": the console counts as an operator, and "false" would lock it out too.
+    description: Hides the console-only donation report command. Granting it does not allow anyone to report.
+    default: op
   eloadoa.quests.use:
     description: Open your quest journal.
     default: true

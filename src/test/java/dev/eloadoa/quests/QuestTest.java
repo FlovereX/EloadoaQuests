@@ -24,6 +24,7 @@ public final class QuestTest {
     }
     public static void main(String[] args)throws Exception{
         periods();progress();rulesAndBadges();activity();donations();policy();persistence();atomicLedger();
+        PluginTest.run();
         System.out.println("EloadoaQuests: "+checks+" standalone checks passed.");
     }
     private static QuestState.Update credit(QuestState s,LocalDate date,Objective o,long amount){
@@ -135,20 +136,26 @@ public final class QuestTest {
         t.mark(A,600001);check(!t.sample(A,w2,MON.plusDays(1),600000),"future timestamp not credited");
         t.clear();check(!t.sample(A,w2,MON.plusDays(1),660000),"restart baseline");
     }
-    private static void donations(){
-        DonationTracker t=new DonationTracker();UUID w=UUID.randomUUID(),w2=UUID.randomUUID();
-        var a=t.begin(A,w,MON,100);check(a!=null,"start donation");
-        check(t.begin(A,w,MON,100)==null,"duplicate pending coalesced");
-        equal(t.finish(A,a,w,MON,132),32L,"actual delta");
-        equal(t.finish(A,a,w,MON,150),0L,"stale callback rejected");
-        var b=t.begin(A,w,MON,132);equal(t.finish(A,b,w,MON,132),0L,"no donation no progress");
-        var c=t.begin(A,w,MON,132);equal(t.finish(A,c,w,MON,100),0L,"negative delta ignored");
-        var d=t.begin(A,w,MON,100);equal(t.finish(A,d,w2,MON,132),0L,"world change ignored");
-        var e=t.begin(A,w,MON,100);equal(t.finish(A,e,w,MON.plusDays(1),132),0L,"rollover ignored");
-        var f=t.begin(A,w,MON,100);t.reset(A);equal(t.finish(A,f,w,MON,132),0L,"disconnect ignored");
-        check(t.begin(A,w,MON,-1)==null,"negative baseline");
-        var g=t.begin(B,w,MON,99);equal(t.finish(A,g,w,MON,132),0L,"other identity rejected");
-        equal(t.finish(B,g,w,MON,100),1L,"other identity intact");
+    private static void donations()throws Exception{
+        Map<UUID,QuestState> disk=new HashMap<>();
+        QuestLedger.Storage store=new QuestLedger.Storage(){
+            public QuestState load(UUID id){return disk.get(id);}
+            public void save(UUID id,QuestState s){disk.put(id,s);}
+        };
+        QuestLedger ledger=new QuestLedger(store,DAILY,WEEKLY);UUID one=UUID.randomUUID(),two=UUID.randomUUID();
+        equal(ledger.donate(A,MON,3,one).orElseThrow().state().daily.count(Objective.FOREMAN),3,"donation counts");
+        check(ledger.donate(A,MON,3,one).isEmpty(),"same ID refused");
+        check(ledger.donate(A,MON.plusDays(1),3,one).isEmpty(),"same ID refused on the next day");
+        check(ledger.donate(A,MON.plusWeeks(1),3,one).isEmpty(),"same ID refused in the next week");
+        equal(disk.get(A).daily.count(Objective.FOREMAN),3,"refused IDs change nothing");
+        var full=ledger.donate(A,MON,99,two).orElseThrow();
+        equal(full.completions().size(),2,"one award per period");
+        UUID spare=UUID.randomUUID();
+        equal(ledger.donate(A,MON,5,spare).orElseThrow().completions().size(),0,"finished quests are not paid again");
+        check(new QuestLedger(store,DAILY,WEEKLY).donate(A,MON.plusDays(1),5,spare).isEmpty(),"an ID used on finished quests cannot count the next day");
+        equal(ledger.donate(B,MON,2,UUID.randomUUID()).orElseThrow().state().daily.count(Objective.FOREMAN),2,"players are separate");
+        var other=ledger.credit(A,MON.plusDays(1),Map.of(Objective.FISH,1L),null);
+        check(ledger.donate(A,MON.plusDays(1),5,two).isEmpty()&&other.state().daily.count(Objective.FISH)==1,"IDs survive other progress and rollover");
     }
     private static void policy(){
         check(QuestPolicy.eligible(true,false,false,true,true,true,true),"normal survival");
@@ -188,7 +195,7 @@ public final class QuestTest {
             Files.write(store.path(B),intact);
             rejects(IOException.class,()->store.load(B),"wrong UUID rejected");
             Properties props=new Properties();try(InputStream in=new ByteArrayInputStream(intact)){props.load(in);}
-            for(var bad:Map.of("schema","99","points","-1","daily.progress.fish","99999","daily.start","broken","weekly.biomes","minecraft:plains,minecraft:plains").entrySet()){
+            for(var bad:Map.of("schema","99","points","-1","daily.progress.fish","99999","daily.start","broken","weekly.biomes","minecraft:plains,minecraft:plains","donations.recent","broken").entrySet()){
                 Properties invalid=new Properties();invalid.putAll(props);invalid.setProperty(bad.getKey(),bad.getValue());
                 try(OutputStream out=Files.newOutputStream(store.path(A))){invalid.store(out,"invalid");}
                 byte[] bytes=Files.readAllBytes(store.path(A));
