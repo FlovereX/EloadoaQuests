@@ -28,7 +28,7 @@ No extra ports, database, bot update or LuckPerms changes are required by defaul
 | Explorer | 3 biomes | 10 biomes | Unique biome at an eligible active-minute sample |
 | Angler | 4 fish | 20 fish | Actual cod, salmon, tropical fish or pufferfish fishing catch |
 | Monster Hunter | 8 kills | 40 kills | Player-credited naturally spawned hostile mob defeats |
-| Community Builder | 32 materials | 256 materials | Verified positive change from the existing Foreman /donate command |
+| Community Builder | 32 materials | 256 materials | Materials the Foreman script reports as accepted by /donate |
 
 Daily quests grant 5 cosmetic points each; weekly quests grant 20 each. Lifetime badges: Newcomer (0), Pathfinder (50), Adventurer (150), Veteran (400), Champion (1,000). They appear in the journal and optional PlaceholderAPI output; milestone title notification is cosmetic. No chat prefix or ranks are altered.
 
@@ -44,12 +44,26 @@ Permissions default true: `eloadoa.quests.use` controls the journal and earning;
 
 Only online, alive, non-flying survival players with both permissions in allowed worlds earn progress. Active minutes require a qualifying block movement or interaction in each roughly minute-long interval. The first sample establishes a baseline; initial credit may take up to about two minutes as accounts are staggered across the minute. A long missed interval, teleport, death, world/mode transition, flight toggle, disconnect or date change prevents catch-up. Biomes count only once per period and are sampled on active-minute credit, not on every crossing or teleport. Fishing events are limited to one credit per five seconds; kills to one per two seconds. Spawner, command, egg, custom-spawned monsters and PvP do not count. Legitimate natural mob farms may still qualify; activity/fishing heuristics are not anti-cheat. We intentionally avoid mining/placement-count quests in this release because distinguishing natural from placed blocks persistently requires additional infrastructure.
 
-Foreman hook reads the existing Skript v2 personal total and confirms the positive delta on the next tick after an eligible exact /donate command, coalescing duplicate commands. No previous donations are imported. It never edits Foreman data, places blocks or changes guild XP. Missing or incompatible Skript/Foreman data disables that integration; other quests continue. When the project is fully funded, the objective may become impossible; set foreman: 0 for future periods or plan a new project before keeping that objective enabled. This hook does not guarantee credit after a disconnect or crash between a successful donation and its confirmation tick.
+The Foreman script reports every donation it has accepted, as the last step of `/donate`:
+
+```text
+set {_donation} to random uuid
+if plugin "EloadoaGuilds" is enabled:
+    execute console command "eloadoaguilds:guilddonation %uuid of player% %{_take}% %{_donation}%"
+if plugin "EloadoaQuests" is enabled:
+    execute console command "eloadoaquests:questdonation %uuid of player% %{_take}% %{_donation}%"
+```
+
+Quests counts exactly the reported amount and never reads the Foreman's running totals. Each donation has its own ID, saved in the same atomic file replacement as the progress, so a crash keeps both or neither. The newest 100 IDs per player are remembered across restarts. Reports are not queued or retried: if the plugin is off, the player is not eligible or the save fails, that donation gets no quest progress. Missing progress is preferred over duplicate progress. Only the server console itself may report; players, operators, RCON and command blocks are refused whatever permissions they hold.
+
+After a hard server crash, Minecraft and Skript can lose their most recent changes: Skript does not save variables the moment they are set. The Foreman total may then be lower than the credit here, and returned materials can be donated and counted again. The plugin cannot detect that. A normal stop or restart is not affected.
+
+This needs the updated Foreman script. With an older script, `/donate` works but earns no quest progress. When the project is fully funded, the objective may become impossible; set `foreman: 0` for future periods or plan a new project first.
 
 ## Optional integrations
 
 - EloadoaCore and EloadoaGuilds: player-executed journal links; no direct mutation of either database.
-- Skript: existing Foreman v2 read-only counter, enabled by default.
+- Skript: donation reports from the updated Foreman script, enabled by default.
 - PlaceholderAPI: `%eloadoaquests_points%`, `%eloadoaquests_badge%`, `%eloadoaquests_daily_completed%`, `%eloadoaquests_weekly_completed%`, `%eloadoaquests_daily_total%`, `%eloadoaquests_weekly_total%`. Online loaded players only; unavailable/stale data is blank. Optional TAB example: `"&7Quest Badge: &6%eloadoaquests_badge%"`.
 
 Discord quest commands and cross-backend quests are not included in v0.1.0. The existing bot and network data formats are unchanged.
