@@ -1,16 +1,17 @@
-# EloadoaQuests 0.1.0
+# EloadoaQuests 0.2.0
 
 Personal daily and weekly survival quests for Eloadoa Network. Built for Paper 1.21.11 / Java 21. Install on the Eloadoa SMP Paper backend, not Velocity, Seven Crowns, or a separate verification server.
 
-**[Download EloadoaQuests-0.1.0.jar](dist/EloadoaQuests-0.1.0.jar)**
+**[Download EloadoaQuests-0.2.0.jar](dist/EloadoaQuests-0.2.0.jar)**
 
 ## Install
 
 1. Back up the server and stop the Eloadoa SMP Paper instance in Nexus.
-2. Upload the JAR to `plugins/`. Do not remove EloadoaCore, EloadoaGuilds, EloadoaHub, EloadoaBridge or existing Skript files.
-3. Start Paper. Confirm `EloadoaQuests 0.1.0 enabled` in the console.
-4. Check `plugins/EloadoaQuests/config.yml`: only exact survival worlds belong in `survival-worlds`. Defaults match the current network (world, world_nether, world_the_end). Keep hub, creative and verification worlds out.
-5. Join through Velocity as a normal Java or Bedrock player. Run `/quests`.
+2. Upload the JAR to `plugins/`. Do not remove EloadoaCore, EloadoaGuilds, EloadoaHub, EloadoaBridge or existing Skript files. When updating, remove the old EloadoaQuests JAR and keep `plugins/EloadoaQuests/`.
+3. In the same restart, replace the Foreman script with `eloadoa-foreman2.sk` from the [0.2.0 release](https://github.com/FlovereX/EloadoaQuests/releases/tag/v0.2.0). Without it, `/donate` works but earns no quest progress. Its `INSTALL.md` has the full steps, checklist and rollback.
+4. Start Paper. Confirm `EloadoaQuests 0.2.0 enabled` in the console.
+5. Check `plugins/EloadoaQuests/config.yml`: only exact survival worlds belong in `survival-worlds`. Defaults match the current network (world, world_nether, world_the_end). Keep hub, creative and verification worlds out.
+6. Join through Velocity as a normal Java or Bedrock player. Run `/quests`.
 
 No extra ports, database, bot update or LuckPerms changes are required by default. No OP rights are granted.
 
@@ -66,7 +67,7 @@ This needs the updated Foreman script. With an older script, `/donate` works but
 - Skript: donation reports from the updated Foreman script, enabled by default.
 - PlaceholderAPI: `%eloadoaquests_points%`, `%eloadoaquests_badge%`, `%eloadoaquests_daily_completed%`, `%eloadoaquests_weekly_completed%`, `%eloadoaquests_daily_total%`, `%eloadoaquests_weekly_total%`. Online loaded players only; unavailable/stale data is blank. Optional TAB example: `"&7Quest Badge: &6%eloadoaquests_badge%"`.
 
-Discord quest commands and cross-backend quests are not included in v0.1.0. The existing bot and network data formats are unchanged.
+Discord quest commands and cross-backend quests are not included in v0.2.0. The existing bot and network data formats are unchanged.
 
 ## Data safety
 
@@ -84,6 +85,6 @@ Stop and back up the plugin's data directory. To uninstall, stop Paper and remov
 
 ## Build
 
-Java 21 and Maven 3.9+: `mvn clean verify`. JAR: `target/EloadoaQuests-0.1.0.jar`. The Maven test phase runs the standalone test harness. Local release JAR was compiled against the exact Paper 1.21.11 and PlaceholderAPI 2.11.6 dependencies using Eclipse ECJ; no dependency classes are bundled.
+Java 21 and Maven 3.9+: `mvn clean verify`. JAR: `target/EloadoaQuests-0.2.0.jar`. The Maven test phase runs the standalone test harness. No dependency classes are bundled.
 
-137 standalone checks passed, covering rollovers, caps, biome deduplication, config snapshots, badges, eligibility predicates, activity sampling, donation deltas, persistence, malformed files, failed writes, and restart reward idempotence. Live Paper GUI, integration and Bedrock testing are still required. Maven itself is not installed in the local release build environment.
+The 0.2.0 JAR is the output of that Maven build. 190 standalone checks pass, covering rollovers, caps, biome deduplication, config snapshots, badges, eligibility predicates, activity sampling, donation reports, persistence, malformed files, failed writes, and restart reward idempotence. Bedrock testing is still required.

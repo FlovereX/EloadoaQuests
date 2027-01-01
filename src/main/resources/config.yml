@@ -1,4 +1,4 @@
-# EloadoaQuests 0.1.0. Stop the server before changing this file.
+# EloadoaQuests 0.2.0. Stop the server before changing this file.
 # Use exact Paper survival world names. Never include the network hub.
 survival-worlds: [world, world_nether, world_the_end]
 # Daily and weekly periods reset at Eastern midnight (weekly on Monday).
